@@ -1,0 +1,484 @@
+--[[
+	WARNING: Heads up! This script has not been verified by ScriptBlox. Use at your own risk!
+]]
+
+local stupid = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()
+local human = stupid:WaitForChild("Humanoid")
+local root = stupid:WaitForChild("HumanoidRootPart")
+
+_G.enabled = 0
+_G.detectionRange = 100 -- Valor inicial para el rango de detección
+_G.autoJump = 1 -- Valor inicial para el salto automático (1 = activado, 0 = desactivado)
+_G.autoSpin = 1 -- Valor inicial para el giro automático (1 = activado, 0 = desactivado)
+
+local runService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local currentNumber = 0
+
+local getNearestTarget = function()
+	local t = nil
+	local maxDist = _G.detectionRange
+	for i, v in pairs(workspace:GetDescendants()) do
+		if v:IsA("Model") and v ~= stupid then
+			local h, r = v:FindFirstChildOfClass("Humanoid"), v:FindFirstChild("HumanoidRootPart")
+			if h and r and h.Health > 0 then
+				local d = (root.Position - r.Position).Magnitude
+				if d < maxDist then
+					maxDist = d
+					t = v
+				end
+			end
+		end
+	end
+	return t
+end
+
+local number = math.random(20, 90)
+
+delay(nil, function()
+	while wait(math.random(1, 5) / 100) do
+		number = math.random(20, 90)
+	end
+end)
+
+delay(nil, function()
+	local lastMove = 0
+	local bg = Instance.new("BodyGyro")
+	bg.MaxTorque = Vector3.new(40000000, 40000000, 40000000)
+	bg.P = 10000
+	bg.D = 1
+	bg.Parent = game.ReplicatedStorage
+	runService.RenderStepped:Connect(function()
+		local t = getNearestTarget()
+		if not t then bg.Parent = game.ReplicatedStorage human.AutoRotate = true return end
+		local h = t:FindFirstChildOfClass("Humanoid")
+		local r = t:FindFirstChild("HumanoidRootPart")
+		local rarm = t:FindFirstChild("Right Arm") or t:FindFirstChild("Right Hand")
+		if not h or not r then bg.Parent = game.ReplicatedStorage human.AutoRotate = true return end
+		if h.Health == 0 then bg.Parent = game.ReplicatedStorage human.AutoRotate = true return end
+		if _G.enabled == 1 then
+			if h.Health > 0 then
+				bg.Parent = root
+				human.AutoRotate = false
+				local tool = stupid:FindFirstChildOfClass("Tool")
+				local lungpos
+				if tool and tool:FindFirstChild("Handle") then
+					local handle = tool.Handle
+					local swordTipPos = (handle.CFrame * CFrame.new(0, 0, -4)).Position
+					local directionToArm = (rarm.Position - swordTipPos).Unit
+
+					local origin = swordTipPos
+					local offsets = {
+						Vector3.new(0, 0, 0),
+						Vector3.new(0.5, 0, 0),
+						Vector3.new(-0.5, 0, 0),
+					}
+
+					local bestPos, bestDist = nil, math.huge
+					for _, offset in ipairs(offsets) do
+						local castDir = ((rarm.Position + offset) - origin).Unit * 100
+						local result = workspace:Raycast(origin, castDir, RaycastParams.new())
+						if result then
+							local dist = (result.Position - origin).Magnitude
+							if dist < bestDist then
+								bestDist = dist
+								bestPos = result.Position
+								lungpos = bestPos
+							end
+						end
+					end
+
+					if bestPos then
+						local direction = (bestPos - swordTipPos).Unit * Vector3.new(1, 0, 1)
+						bg.CFrame = CFrame.new(root.Position, (root.Position + direction))
+					else
+						local fallbackDir = (rarm.Position - swordTipPos).Unit * Vector3.new(1, 0, 1)
+						bg.CFrame = CFrame.new(root.Position, (root.Position + fallbackDir))
+					end
+				else
+					local drtn = ((r.CFrame * (CFrame.new(3, 0, 0)).p - root.Position) * Vector3.new(1, 0, 1))
+					bg.CFrame = CFrame.new(root.Position, root.Position + drtn)
+				end
+				local microsecond = tick()
+				local d = (r.Position - root.Position).Magnitude
+				if d > 19 then
+					human:MoveTo(r.Position)
+				else
+					if r.CFrame.LookVector.Unit:Dot((root.Position - r.Position).Unit) > 0.75 then
+						if (r.Position - root.Position).Magnitude < 15 then
+							local baseCFrame = CFrame.new(root.Position, root.Position + ((r.CFrame * CFrame.new(4, 0, 0).Position) - root.Position).Unit * Vector3.new(1, 0, 1))
+							if _G.autoSpin == 1 then
+								bg.CFrame = baseCFrame * CFrame.Angles(0, math.rad(math.sin(tick() * 35) * 25 * ((number - (math.random() * 5)) / 35)), 0)
+							else
+								bg.CFrame = baseCFrame
+							end
+						end
+					end
+					if stupid:FindFirstChildOfClass("Tool") then
+						stupid:FindFirstChildOfClass("Tool"):Activate()
+					end
+					if microsecond - lastMove > math.random() * ((number^2 / 10) / (380 + math.random())) then
+						lastMove = tick()
+						local STRAFE_AMOUNT = 1 * (number * math.random() * 2 + (math.random() * 5) / 25)
+						local offset = Vector3.new(
+							math.random(-STRAFE_AMOUNT, STRAFE_AMOUNT),
+							0,
+							math.random(-STRAFE_AMOUNT, STRAFE_AMOUNT)
+						)
+						human:MoveTo((r.Position - (r.Position - root.Position).Unit * 2.5) + offset)
+						if _G.autoJump == 1 then
+							if STRAFE_AMOUNT < 1 then
+								human.Jump = true
+							end
+							if r.Position.Y - 0.5 > root.Position.Y then
+								human.Jump = true
+							end
+						end
+					end
+				end
+			else
+				bg.Parent = game.ReplicatedStorage
+				human.AutoRotate = true
+			end
+		else
+			bg.Parent = game.ReplicatedStorage
+			human.AutoRotate = true
+		end
+	end)
+end)
+
+UserInputService.InputBegan:Connect(function(key)
+	if key.KeyCode == Enum.KeyCode.R then
+		_G.enabled = _G.enabled == 1 and 0 or 1
+		print(_G.enabled == 1 and "enabled" or "disabled")
+		game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+			Text = "BOT = " .. _G.enabled,
+			Color = Color3.fromRGB(255, 255, 255),
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 18
+		})
+		if game.Players.LocalPlayer.PlayerGui:FindFirstChild("sword fighting bot ui") then
+			local button = game.Players.LocalPlayer.PlayerGui["sword fighting bot ui"].TextButton
+			button.Text = "bot: ".._G.enabled
+			button.BackgroundColor3 = _G.enabled == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+		end
+	end
+end)
+
+local function respawn()
+	stupid = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()
+	human = stupid:WaitForChild("Humanoid")
+	root = stupid:WaitForChild("HumanoidRootPart")
+
+	human.Died:Connect(function()
+		game.Players.LocalPlayer.CharacterAdded:Wait()
+		respawn()
+	end)
+end
+
+game.Players.LocalPlayer.CharacterAdded:Connect(function()
+	respawn()
+end)
+
+delay(0, function()
+	local last = 0
+	runService.RenderStepped:Connect(function()
+		local t = getNearestTarget()
+		if not t then return end
+		local h = t:FindFirstChildOfClass("Humanoid")
+		local r = t:FindFirstChild("HumanoidRootPart")
+		local microsecond = tick()
+		if not h and r then return end
+		if h.Health == 0 then return end
+		if _G.enabled == 1 then
+			if microsecond - last > math.random(5, 25) / 10 then
+				last = microsecond
+				local tool = stupid:FindFirstChildOfClass("Tool")
+				if tool then
+					tool:Activate()
+				end
+			end
+		end
+	end)
+end)
+
+-- GUI para dispositivos táctiles (botón original con cambio de color)
+if UserInputService.TouchEnabled then
+	local ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "sword fighting bot ui"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(0, 100, 0, 50)
+	button.Position = UDim2.new(0.5, -50, 0, 15)
+	button.BackgroundColor3 = _G.enabled == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+	button.BackgroundTransparency = 0.3
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.Text = "bot: ".._G.enabled
+	button.Font = Enum.Font.RobotoMono
+	button.TextScaled = true
+	button.Draggable = true
+	button.Parent = ScreenGui
+	
+	local corner = Instance.new("UICorner")
+	corner.Parent = button
+
+	local dragging, dragInput, dragStart, startPos
+
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = button.Position
+
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	button.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			button.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	button.MouseButton1Click:Connect(function()
+		_G.enabled = _G.enabled == 1 and 0 or 1
+		button.Text = "bot: ".._G.enabled
+		button.BackgroundColor3 = _G.enabled == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+		game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+			Text = "BOT = ".._G.enabled,
+			Color = Color3.fromRGB(255, 255, 255),
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 18
+		})
+	end)
+end
+
+-- GUI para ajustar el rango de detección, salto automático y giro automático
+local function createRangeGUI()
+	local ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "DetectionRangeUI"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+
+	local Frame = Instance.new("Frame")
+	Frame.Size = UDim2.new(0, 200, 0, 250)
+	Frame.Position = UDim2.new(0.5, -100, 0.5, -125)
+	Frame.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+	Frame.BackgroundTransparency = 0.2
+	Frame.Parent = ScreenGui
+	Frame.Draggable = true
+	Frame.Selectable = true
+	Frame.Active = true
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = Frame
+
+	local Title = Instance.new("TextLabel")
+	Title.Size = UDim2.new(1, 0, 0, 30)
+	Title.Position = UDim2.new(0, 0, 0, 5)
+	Title.BackgroundTransparency = 1
+	Title.Text = "Detection Range"
+	Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	Title.Font = Enum.Font.SourceSansBold
+	Title.TextSize = 20
+	Title.Parent = Frame
+
+	local TextBox = Instance.new("TextBox")
+	TextBox.Size = UDim2.new(0.8, 0, 0, 40)
+	TextBox.Position = UDim2.new(0.1, 0, 0, 50)
+	TextBox.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+	TextBox.BackgroundTransparency = 0.3
+	TextBox.TextColor3 = Color3.fromRGB(0, 0, 0)
+	TextBox.Font = Enum.Font.RobotoMono
+	TextBox.TextSize = 18
+	TextBox.Text = tostring(_G.detectionRange)
+	TextBox.Parent = Frame
+
+	local cornerTextBox = Instance.new("UICorner")
+	cornerTextBox.CornerRadius = UDim.new(0, 5)
+	cornerTextBox.Parent = TextBox
+
+	local ApplyButton = Instance.new("TextButton")
+	ApplyButton.Size = UDim2.new(0.8, 0, 0, 40)
+	ApplyButton.Position = UDim2.new(0.1, 0, 0, 100)
+	ApplyButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+	ApplyButton.BackgroundTransparency = 0.3
+	ApplyButton.Text = "Apply"
+	ApplyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	ApplyButton.Font = Enum.Font.SourceSansBold
+	ApplyButton.TextSize = 18
+	ApplyButton.Parent = Frame
+
+	local cornerButton = Instance.new("UICorner")
+	cornerButton.CornerRadius = UDim.new(0, 5)
+	cornerButton.Parent = ApplyButton
+
+	local JumpToggleButton = Instance.new("TextButton")
+	JumpToggleButton.Size = UDim2.new(0.8, 0, 0, 40)
+	JumpToggleButton.Position = UDim2.new(0.1, 0, 0, 150)
+	JumpToggleButton.BackgroundColor3 = _G.autoJump == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+	JumpToggleButton.BackgroundTransparency = 0.3
+	JumpToggleButton.Text = "AutoJump: ".._G.autoJump
+	JumpToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	JumpToggleButton.Font = Enum.Font.SourceSansBold
+	JumpToggleButton.TextSize = 18
+	JumpToggleButton.Parent = Frame
+
+	local cornerJumpButton = Instance.new("UICorner")
+	cornerJumpButton.CornerRadius = UDim.new(0, 5)
+	cornerJumpButton.Parent = JumpToggleButton
+
+	local SpinToggleButton = Instance.new("TextButton")
+	SpinToggleButton.Size = UDim2.new(0.8, 0, 0, 40)
+	SpinToggleButton.Position = UDim2.new(0.1, 0, 0, 200)
+	SpinToggleButton.BackgroundColor3 = _G.autoSpin == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+	SpinToggleButton.BackgroundTransparency = 0.3
+	SpinToggleButton.Text = "AutoSpin: ".._G.autoSpin
+	SpinToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	SpinToggleButton.Font = Enum.Font.SourceSansBold
+	SpinToggleButton.TextSize = 18
+	SpinToggleButton.Parent = Frame
+
+	local cornerSpinButton = Instance.new("UICorner")
+	cornerSpinButton.CornerRadius = UDim.new(0, 5)
+	cornerSpinButton.Parent = SpinToggleButton
+
+	local MinimizeButton = Instance.new("TextButton")
+	MinimizeButton.Size = UDim2.new(0, 30, 0, 30)
+	MinimizeButton.Position = UDim2.new(1, -35, 0, 5)
+	MinimizeButton.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+	MinimizeButton.BackgroundTransparency = 0.3
+	MinimizeButton.Text = "-"
+	MinimizeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	MinimizeButton.Font = Enum.Font.SourceSansBold
+	MinimizeButton.TextSize = 18
+	MinimizeButton.Parent = Frame
+
+	local cornerMinimizeButton = Instance.new("UICorner")
+	cornerMinimizeButton.CornerRadius = UDim.new(0, 5)
+	cornerMinimizeButton.Parent = MinimizeButton
+
+	local isMinimized = false
+	local originalSize = Frame.Size
+	local minimizedSize = UDim2.new(0, 50, 0, 50)
+	local currentPosition = Frame.Position -- Almacena la posición actual
+
+	ApplyButton.MouseButton1Click:Connect(function()
+		local input = tonumber(TextBox.Text)
+		if input and input > 0 then
+			_G.detectionRange = input
+			game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+				Text = "Detection Range set to: " .. input,
+				Color = Color3.fromRGB(255, 255, 255),
+				Font = Enum.Font.SourceSansBold,
+				TextSize = 18
+			})
+		else
+			game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+				Text = "Please enter a valid number",
+				Color = Color3.fromRGB(255, 0, 0),
+				Font = Enum.Font.SourceSansBold,
+				TextSize = 18
+			})
+		end
+	end)
+
+	TextBox.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			local input = tonumber(TextBox.Text)
+			if input and input > 0 then
+				_G.detectionRange = input
+				game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+					Text = "Detection Range set to: " .. input,
+					Color = Color3.fromRGB(255, 255, 255),
+					Font = Enum.Font.SourceSansBold,
+					TextSize = 18
+				})
+			else
+				game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+					Text = "Please enter a valid number",
+					Color = Color3.fromRGB(255, 0, 0),
+					Font = Enum.Font.SourceSansBold,
+					TextSize = 18
+				})
+			end
+		end
+	end)
+
+	JumpToggleButton.MouseButton1Click:Connect(function()
+		_G.autoJump = _G.autoJump == 1 and 0 or 1
+		JumpToggleButton.Text = "AutoJump: ".._G.autoJump
+		JumpToggleButton.BackgroundColor3 = _G.autoJump == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+		game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+			Text = "AutoJump = ".._G.autoJump,
+			Color = Color3.fromRGB(255, 255, 255),
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 18
+		})
+	end)
+
+	SpinToggleButton.MouseButton1Click:Connect(function()
+		_G.autoSpin = _G.autoSpin == 1 and 0 or 1
+		SpinToggleButton.Text = "AutoSpin: ".._G.autoSpin
+		SpinToggleButton.BackgroundColor3 = _G.autoSpin == 1 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0)
+		game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+			Text = "AutoSpin = ".._G.autoSpin,
+			Color = Color3.fromRGB(255, 255, 255),
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 18
+		})
+	end)
+
+	-- Actualizar la posición actual cuando el marco es arrastrado
+	Frame:GetPropertyChangedSignal("Position"):Connect(function()
+		if not isMinimized then
+			currentPosition = Frame.Position
+		end
+	end)
+
+	MinimizeButton.MouseButton1Click:Connect(function()
+		isMinimized = not isMinimized
+		if isMinimized then
+			currentPosition = Frame.Position -- Guardar la posición actual antes de minimizar
+			Frame.Size = minimizedSize
+			Frame.Position = currentPosition -- Mantener la posición actual
+			Title.Visible = false
+			TextBox.Visible = false
+			ApplyButton.Visible = false
+			JumpToggleButton.Visible = false
+			SpinToggleButton.Visible = false
+			MinimizeButton.Text = "+"
+		else
+			Frame.Size = originalSize
+			Frame.Position = currentPosition -- Restaurar la posición guardada
+			Title.Visible = true
+			TextBox.Visible = true
+			ApplyButton.Visible = true
+			JumpToggleButton.Visible = true
+			SpinToggleButton.Visible = true
+			MinimizeButton.Text = "-"
+		end
+	end)
+end
+
+createRangeGUI()
